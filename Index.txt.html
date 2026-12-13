@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Weight Tracker</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--panel2:#1a2940;--text:#eef4ff;--muted:#91a2ba;--line:#293950;--accent:#8bd3c7}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#17263a 0,var(--bg) 55%);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{width:min(760px,100%);margin:auto;padding:26px 16px 45px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.brand{font-size:21px;font-weight:800}.brand span{color:var(--accent)}.muted{color:var(--muted);font-size:12px}
+.card{background:rgba(18,29,46,.96);border:1px solid var(--line);border-radius:18px;padding:18px;margin:13px 0}.hero{display:flex;justify-content:space-between;align-items:end}.eyebrow{font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase}.big{font-size:50px;font-weight:800;letter-spacing:-2px;line-height:1.2}.big small{font-size:16px;color:var(--muted);letter-spacing:0}.status{color:var(--accent);font-size:12px;text-align:right}h2{font-size:17px;margin:0 0 13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}input{width:100%;background:#0b1524;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}button{border:0;border-radius:10px;padding:11px 15px;background:var(--accent);color:#10202a;font:inherit;font-weight:750;cursor:pointer}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button.danger{background:#482b35;color:#ffd6d6}.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:var(--panel2);border-radius:12px;padding:11px}.stat b{display:block;font-size:19px}.stat span{font-size:11px;color:var(--muted)}.chart{height:215px}.chart svg{width:100%;height:100%}.empty{text-align:center;color:var(--muted);padding:35px 5px}.entry{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}.entry:last-child{border:0}.entry time{display:block;color:var(--muted);font-size:12px}.entry button{padding:6px 9px;font-size:12px}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px}.notice{font-size:12px;color:var(--muted);margin-top:10px}.notice.error{color:#ffaaaa}.notice.ok{color:var(--accent)}a{color:var(--accent)}@media(max-width:460px){.grid{grid-template-columns:1fr}.card{padding:15px}.big{font-size:43px}}
+</style></head>
+<body><main>
+<header class="top"><div><div class="brand">Weight<span>.</span></div><div class="muted">Your daily check-in</div></div><div class="muted" id="today"></div></header>
+<section class="card hero"><div><div class="eyebrow">Latest weight</div><div class="big" id="latest">— <small>kg</small></div><div class="muted" id="latestDate">Loading your records…</div></div><div class="status" id="change">Synced with<br>Google Sheets</div></section>
+<section class="card"><h2>Log your weight</h2><form id="form"><div class="grid"><div><label for="weight">Weight (kg)</label><input id="weight" type="number" min="20" max="400" step=".01" inputmode="decimal" placeholder="e.g. 72.50" required></div><div><label for="date">Date</label><input id="date" type="date" required></div></div><div class="actions"><button id="save">Save entry</button><button type="button" class="secondary" id="cancel" hidden>Cancel</button></div><div class="notice" id="message">One entry per date. Saving an existing date updates it.</div></form></section>
+<section class="card"><h2>At a glance</h2><div class="stats"><div class="stat"><b id="avg">—</b><span>7-day average</span></div><div class="stat"><b id="delta">—</b><span>Change from first</span></div><div class="stat"><b id="count">0</b><span>Entries</span></div></div></section>
+<section class="card"><h2>Weight trend</h2><div class="chart" id="chart"><div class="empty">Loading chart…</div></div></section>
+<section class="card"><div class="toolbar"><h2 style="margin:0">History</h2><a id="sheetLink" href="#" target="_blank" rel="noopener">Open spreadsheet ↗</a></div><div id="history"><div class="empty">Loading…</div></div></section>
+<div class="muted" style="text-align:center;margin-top:18px">Private app · Data saved in your Google account</div>
+</main>
+<script>
+let entries=[],editing=null;
+const $=id=>document.getElementById(id);
+function localDate(){let d=new Date(),o=d.getTimezoneOffset();return new Date(d.getTime()-o*60000).toISOString().slice(0,10)}
+function fmtDate(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}
+function n(v){return Number(v).toFixed(2)}
+function message(t,type=''){ $('message').textContent=t;$('message').className='notice '+type}
+function fail(e){message(e&&e.message?e.message:String(e),'error')}
+function refresh(){google.script.run.withSuccessHandler(data=>{entries=data.entries||[];$('sheetLink').href=data.spreadsheetUrl;render()}).withFailureHandler(fail).getEntries()}
+function render(){
+ const a=[...entries].sort((x,y)=>x.date.localeCompare(y.date)),last=a.at(-1),first=a[0];
+ $('latest').innerHTML=last?`${n(last.weight)} <small>kg</small>`:'— <small>kg</small>';$('latestDate').textContent=last?fmtDate(last.date):'Add your first entry';
+ if(a.length>1){let d=last.weight-first.weight;$('change').innerHTML=`${d>0?'+':''}${n(d)} kg<br>since first entry`;$('delta').textContent=(d>0?'+':'')+n(d)+' kg'}else{$('change').innerHTML='Synced with<br>Google Sheets';$('delta').textContent='—'}
+ let cutoff=new Date();cutoff.setDate(cutoff.getDate()-6);let c=new Date(cutoff.getTime()-cutoff.getTimezoneOffset()*60000).toISOString().slice(0,10),r=a.filter(x=>x.date>=c);
+ $('avg').textContent=r.length?n(r.reduce((s,x)=>s+x.weight,0)/r.length)+' kg':'—';$('count').textContent=a.length;
+ $('history').innerHTML='';if(!a.length)$('history').innerHTML='<div class="empty">No entries yet. Add your first weight above.</div>';
+ [...a].reverse().forEach(x=>{let row=document.createElement('div');row.className='entry';let d=document.createElement('div'),time=document.createElement('time');time.textContent=fmtDate(x.date);let val=document.createElement('b');val.textContent=n(x.weight)+' kg';d.append(time);let edit=document.createElement('button');edit.className='secondary';edit.textContent='Edit';edit.onclick=()=>startEdit(x);let del=document.createElement('button');del.className='danger';del.textContent='Delete';del.onclick=()=>remove(x.date);row.append(d,val,edit,del);$('history').append(row)});
+ draw(a);
+}
+function draw(a){if(a.length<2){$('chart').innerHTML='<div class="empty">Log at least two different dates to see your trend.</div>';return}
+ let W=640,H=210,L=42,R=12,T=15,B=28,v=a.map(x=>x.weight),lo=Math.min(...v),hi=Math.max(...v),p=Math.max((hi-lo)*.2,.25);lo-=p;hi+=p;let X=i=>L+i*(W-L-R)/(a.length-1),Y=z=>T+(hi-z)*(H-T-B)/(hi-lo),pts=a.map((z,i)=>X(i)+','+Y(z)).join(' '),g='';
+ for(let i=0;i<4;i++){let z=lo+(hi-lo)*i/3,yy=Y(z);g+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#293950" stroke-dasharray="4 5"/><text x="${L-7}" y="${yy+4}" fill="#91a2ba" font-size="11" text-anchor="end">${z.toFixed(1)}</text>`}
+ $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}">${g}<polyline points="${pts}" fill="none" stroke="#8bd3c7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${a.map((z,i)=>`<circle cx="${X(i)}" cy="${Y(z.weight)}" r="4" fill="#8bd3c7"><title>${z.date}: ${n(z.weight)} kg</title></circle>`).join('')}<text x="${L}" y="${H-4}" fill="#91a2ba" font-size="11">${a[0].date.slice(5)}</text><text x="${W-R}" y="${H-4}" fill="#91a2ba" font-size="11" text-anchor="end">${a.at(-1).date.slice(5)}</text></svg>`;
+}
+function reset(){$('form').reset();$('date').value=localDate();editing=null;$('save').textContent='Save entry';$('cancel').hidden=true;message('One entry per date. Saving an existing date updates it.')}
+function startEdit(x){editing=x.date;$('date').value=x.date;$('weight').value=x.weight;$('save').textContent='Update entry';$('cancel').hidden=false;message('Editing '+fmtDate(x.date));window.scrollTo({top:0,behavior:'smooth'})}
+function remove(date){if(!confirm('Delete the weight entry for '+fmtDate(date)+'?'))return;message('Deleting…');google.script.run.withSuccessHandler(data=>{entries=data.entries;render();message('Entry deleted.','ok')}).withFailureHandler(fail).deleteEntry(date)}
+$('form').addEventListener('submit',e=>{e.preventDefault();let w=Number($('weight').value),d=$('date').value;if(!d||!Number.isFinite(w)||w<20||w>400)return;message('Saving to Google Sheets…');$('save').disabled=true;google.script.run.withSuccessHandler(data=>{entries=data.entries;render();reset();message('Saved to Google Sheets.','ok');$('save').disabled=false}).withFailureHandler(e=>{$('save').disabled=false;fail(e)}).saveEntry(d,w)});
+$('cancel').onclick=reset;$('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});$('date').value=localDate();refresh();
+</script></body></html>
